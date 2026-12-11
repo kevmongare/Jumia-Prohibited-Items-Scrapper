@@ -63,7 +63,11 @@ def load_rules():
         sheets = pd.read_excel(src, sheet_name=None, header=None)
     else:
         r = requests.get(SHEET_URL, headers=HDRS, timeout=60)
-        r.raise_for_status()  # fails if the sheet is not shared "anyone with link: viewer"
+        if r.status_code in (401, 403, 404):
+            raise SystemExit(
+                f"Cannot download the rules sheet (HTTP {r.status_code}). Share the Google Sheet as "
+                f"'Anyone with the link: Viewer', or set SHEET_XLSX to a local copy.\nURL: {SHEET_URL}")
+        r.raise_for_status()
         sheets = pd.read_excel(io.BytesIO(r.content), sheet_name=None, header=None)
 
     rules = {}  # norm term -> dict(term, kind, vendors, source)
@@ -238,9 +242,9 @@ def run():
         df = df.sort_values(["Status", "New today", "Days live"], ascending=[True, False, False])
     path = OUT / f"jumia_prohibited_{today}.xlsx"
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
-        df[df.Status == "DELIST"].to_excel(xw, "Delist", index=False)
-        df[df.Status == "REVIEW"].to_excel(xw, "Review", index=False)
-        pd.DataFrame(resolved).to_excel(xw, "Resolved since yesterday", index=False)
+        df[df.Status == "DELIST"].to_excel(xw, sheet_name="Delist", index=False)
+        df[df.Status == "REVIEW"].to_excel(xw, sheet_name="Review", index=False)
+        pd.DataFrame(resolved).to_excel(xw, sheet_name="Resolved since yesterday", index=False)
         for ws in xw.book.worksheets:
             ws.freeze_panes = "A2"
             for col, w in zip("ABCDEFGHIJK", (10, 10, 10, 12, 22, 30, 50, 18, 10, 22, 60)):
